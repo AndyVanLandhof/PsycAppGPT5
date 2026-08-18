@@ -1,6 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, FileText, CheckCircle, AlertCircle, Trophy, BookOpen, Target, Play, PenTool, Star, Award, X, ArrowLeft } from 'lucide-react';
 import { useAIService } from '../hooks/useAIService';
+import { DCT_PAST_QUESTIONS, DCT_EXAMINER_GUIDANCE, OCR_H573_LEVELS } from '../data/dctExamIntel';
+
+const RS_COMPONENTS = ['Christianity', 'Philosophy', 'Ethics'];
+
+// Real-question fallbacks per Christianity topic, used if AI generation fails
+const DCT_FALLBACK_QUESTIONS = {
+  augustine: "Critically assess Augustine's teaching that original sin is the reason why humans lack free will.",
+  'death-afterlife': 'Critically discuss different Christian interpretations of what heaven is like.',
+  'knowledge-god': "'God can be known through reason alone.' Discuss.",
+  'jesus-christ': "'Jesus was only a teacher of wisdom.' Discuss.",
+  pluralism: "'All religions lead to salvation.' Discuss.",
+  gender: "Assess the view that Rosemary Radford Ruether's theology offers a satisfactory solution to the issue of God and sexism in Christian thought.",
+  secularism: "'Christianity should play no part in public life.' Discuss.",
+};
 
 function TimedEssay({ topic, onComplete, onBack }) {
   const [phase, setPhase] = useState('welcome');
@@ -28,8 +42,38 @@ function TimedEssay({ topic, onComplete, onBack }) {
   };
 
   const generateQuestion = async () => {
+    const isRS = RS_COMPONENTS.includes(topic.component);
+    const isDCT = topic.component === 'Christianity';
     try {
-      const prompt = `Generate an authentic AQA Psychology 7182 A-Level exam question for the topic "${topic.title}" in the ${topic.component} component.
+      const rsPrompt = `Generate an authentic OCR H573 A-Level Religious Studies 40-mark essay question for the topic "${topic.title}" in the ${topic.component} component${isDCT ? ' (H573/03 Developments in Christian Thought)' : ''}.
+
+Requirements:
+- Match real OCR question stems exactly: "Critically assess...", "Assess the view that...", "'[contestable claim].' Discuss.", "To what extent...", "Evaluate..."
+- 40 marks (AO1 16, AO2 24), one continuous essay, no sub-parts
+- Real OCR questions are often set on a single SUB-bullet of a topic, or quote a concept without naming the scholar — emulate this
+${isDCT ? `
+Real past H573/03 questions for style (do NOT reuse one verbatim — write a fresh question in this style for "${topic.title}"):
+${DCT_PAST_QUESTIONS.slice(0, 12).map(q => `- ${q.text}`).join('\n')}
+` : ''}
+Format your response as JSON:
+{
+  "question": "The exam question text",
+  "marks": 40,
+  "timeLimit": 40,
+  "guidance": [
+    "Spend 2-3 minutes planning: underline the limiting words, state a thesis",
+    "Begin each paragraph with an argument; knowledge enters at sentence two",
+    "Run one line of argument from introduction to conclusion, evaluating as you go",
+    "Refer to Bible passages and scholars briefly to serve the argument - never narrate",
+    "Conclusion: deliver the verdict your essay has earned"
+  ],
+  "assessmentObjectives": [
+    "AO1 (16): accurate, detailed, well-selected knowledge; range of scholarly views/sources of wisdom",
+    "AO2 (24): a successful, clear argument that answers the question set precisely throughout"
+  ]
+}`;
+
+      const psychPrompt = `Generate an authentic AQA Psychology 7182 A-Level exam question for the topic "${topic.title}" in the ${topic.component} component.
 
 Requirements:
 - Use AQA Psychology 7182 past paper format
@@ -58,8 +102,12 @@ Format your response as JSON:
   "commandWords": ["Outline and evaluate", "Discuss", "Assess"]
 }`;
 
-      const response = await callAI(prompt, 'You are an OCR A-Level Religious Studies examiner creating authentic past paper questions.');
-      
+      const prompt = isRS ? rsPrompt : psychPrompt;
+
+      const response = await callAI(prompt, isRS
+        ? 'You are an OCR A-Level Religious Studies examiner creating authentic past paper questions.'
+        : 'You are an AQA A-Level Psychology examiner creating authentic past paper questions.');
+
       try {
         const questionData = JSON.parse(response);
         setQuestion(questionData);
@@ -68,9 +116,11 @@ Format your response as JSON:
         setPhase('instructions');
       } catch (parseError) {
         const fallbackQuestion = {
-          question: `"Religious experience provides convincing evidence for the existence of God." Evaluate this view with reference to the topic of ${topic.title}.`,
+          question: (isDCT && DCT_FALLBACK_QUESTIONS[topic.id])
+            ? DCT_FALLBACK_QUESTIONS[topic.id]
+            : `"Religious experience provides convincing evidence for the existence of God." Evaluate this view with reference to the topic of ${topic.title}.`,
           marks: 40,
-          timeLimit: 45,
+          timeLimit: 40,
           guidance: [
             "In your answer you should develop a sustained line of reasoning which is coherent, relevant, substantiated and logically structured.",
             "You must refer to different religious and non-religious perspectives in your answer."
@@ -81,8 +131,8 @@ Format your response as JSON:
           ]
         };
         setQuestion(fallbackQuestion);
-        setTotalTime(45 * 60);
-        setTimeLeft(45 * 60);
+        setTotalTime(fallbackQuestion.timeLimit * 60);
+        setTimeLeft(fallbackQuestion.timeLimit * 60);
         setPhase('instructions');
       }
     } catch (error) {
@@ -127,19 +177,8 @@ ${timeUp ? 'NOTE: Student ran out of time' : ''}
 STUDENT ESSAY:
 ${essay}
 
-MARKING CRITERIA:
-AO1 (Knowledge & Understanding) - 16 marks:
-- Level 4 (13-16): Detailed knowledge, fully developed understanding, comprehensive range of scholarly views
-- Level 3 (9-12): Good knowledge, developed understanding, range of scholarly views  
-- Level 2 (5-8): Satisfactory knowledge, some understanding, limited scholarly views
-- Level 1 (1-4): Basic knowledge, little understanding, few scholarly views
-
-AO2 (Analysis & Evaluation) - 24 marks:
-- Level 4 (19-24): Sustained evaluation, excellent analysis, sophisticated argument
-- Level 3 (13-18): Good evaluation, clear analysis, well-developed argument
-- Level 2 (7-12): Some evaluation, limited analysis, underdeveloped argument  
-- Level 1 (1-6): Little evaluation, minimal analysis, weak argument
-
+${OCR_H573_LEVELS}
+${topic.component === 'Christianity' ? `\n${DCT_EXAMINER_GUIDANCE}\n` : ''}
 OFFICIAL OCR GRADE BOUNDARIES:
 - A*: 32-40
 - A: 28-31
@@ -289,7 +328,7 @@ Provide detailed feedback in JSON format:
                   
                   <div className="space-y-2">
                     <h1 className="text-3xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
-                      Psychology Timed Essay
+                      {RS_COMPONENTS.includes(topic.component) ? 'Religious Studies' : 'Psychology'} Timed Essay
                     </h1>
                     <p className="text-xl text-gray-600">
                       {topic.component}: {topic.title}
@@ -300,7 +339,7 @@ Provide detailed feedback in JSON format:
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200 rounded-lg p-4 text-center">
                     <Clock className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-                    <h3 className="font-semibold text-blue-800">45 Minutes</h3>
+                    <h3 className="font-semibold text-blue-800">{RS_COMPONENTS.includes(topic.component) ? '40 Minutes' : '45 Minutes'}</h3>
                     <p className="text-sm text-blue-600">Exam Conditions</p>
                   </div>
 
