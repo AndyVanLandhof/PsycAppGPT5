@@ -17,3 +17,6 @@ dist/
 # Build outputs
 coverage/
 public/vault/
+
+# Personal revision docs (kept local — this branch is the showcase build)
+phoebe-*

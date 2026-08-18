@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getSelectedCurriculum } from '../config/curricula';
+import { DCT_PAST_QUESTIONS, DCT_PREDICTED_QUESTIONS, DCT_EXAMINER_GUIDANCE, OCR_H573_LEVELS } from '../data/dctExamIntel';
 
 const STAGES = [
   { id: 'planning', label: 'Planning', icon: '📋', description: 'Thesis + Arguments FOR and AGAINST' },
@@ -9,6 +10,13 @@ const STAGES = [
   { id: 'alternative', label: 'Alternative View', icon: '🔄', description: 'Present opposing position, then critique' },
   { id: 'conclusion', label: 'Conclusion', icon: '🎯', description: 'Synthesize - clear verdict with justification (~100 words)' },
   { id: 'review', label: 'Final Review', icon: '⭐', description: 'See your complete essay' }
+];
+
+// H573/03 Developments in Christian Thought — real past questions + spec-derived
+// predictions (exam Monday 15 June 2026)
+const DCT_QUESTIONS = [
+  ...DCT_PAST_QUESTIONS.map((q, i) => ({ id: `dct-past-${i}`, text: q.text, marks: 40, topic: 'Christian Thought', source: q.source })),
+  ...DCT_PREDICTED_QUESTIONS.map((q, i) => ({ id: `dct-pred-${i}`, text: q.text, marks: 40, topic: 'Christian Thought', source: q.source })),
 ];
 
 // Sample questions for OCR RS Philosophy
@@ -99,6 +107,10 @@ const EssayCoPilot = ({ onClose }) => {
            getWordCount(essayContent.conclusion);
   };
 
+  // Custom questions are treated as DCT during the final-sprint window —
+  // H573/03 is the remaining paper.
+  const isDCT = selectedQuestion ? selectedQuestion.topic === 'Christian Thought' : true;
+
   // Get stage-specific prompt
   const getStagePrompt = (stage, content) => {
     const baseContext = `You are a warm but rigorous A-Level examiner/tutor for OCR Religious Studies (H573). The student is writing a 40-mark essay (16 marks AO1 knowledge, 24 marks AO2 evaluation).
@@ -107,7 +119,7 @@ Question: "${questionText}"
 
 OCR rewards DIALECTICAL essays: Thesis → Argument → Challenge → Response → Alternative → Critique → Synthesis. The examiner wants to see "a line of reasoning which is coherent, relevant and logically structured."
 
-Your role is to give SPECIFIC, ACTIONABLE feedback to help them write an A/A* essay. Be encouraging but honest. Point out what's good, what's missing, and give concrete suggestions. Keep feedback concise (3-5 bullet points max).`;
+Your role is to give SPECIFIC, ACTIONABLE feedback to help them write an A/A* essay. Be encouraging but honest. Point out what's good, what's missing, and give concrete suggestions. Keep feedback concise (3-5 bullet points max).${isDCT ? `\n\n${DCT_EXAMINER_GUIDANCE}` : ''}`;
 
     const stagePrompts = {
       planning: `${baseContext}
@@ -282,7 +294,9 @@ Conclusion:
 
 Total word count: ${getTotalWordCount()}
 
-Provide a FINAL ASSESSMENT using OCR criteria:
+${OCR_H573_LEVELS}
+
+Provide a FINAL ASSESSMENT using the real OCR levels above:
 
 **AO1 (16 marks) - Knowledge & Understanding:**
 - Range of scholars used?
@@ -399,7 +413,7 @@ The student is stuck on planning. Give them SPECIFIC, CONCRETE suggestions they 
    - [Scholar]: [Their counter-argument]
    - [Scholar]: [Their counter-argument]
 
-Be specific with names, concepts, and brief explanations. Make it easy to copy and use.`,
+Be specific with names, concepts, and brief explanations. Make it easy to copy and use.${isDCT ? `\n\n${DCT_EXAMINER_GUIDANCE}` : ''}`,
 
         intro: `You are helping an A-Level student write their introduction for an OCR Religious Studies essay.
 
@@ -570,8 +584,36 @@ Then explain what makes this conclusion effective.`,
 
           <div className="p-6 overflow-y-auto max-h-[70vh]">
             <h2 className="text-lg font-semibold text-gray-800 mb-4">Choose a question to practice:</h2>
-            
-            {/* Sample questions */}
+
+            {/* DCT questions — the remaining paper */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 mb-3">
+              <h3 className="text-sm font-bold text-emerald-800">📗 Developments in Christian Thought (H573/03)</h3>
+              <p className="text-xs text-emerald-700">Every real past question, plus predictions from the spec's evaluation bullets</p>
+            </div>
+            <div className="space-y-3 mb-6">
+              {DCT_QUESTIONS.map((q) => (
+                <button
+                  key={q.id}
+                  onClick={() => setSelectedQuestion(q)}
+                  className={`w-full p-4 rounded-xl border-2 text-left transition-all ${
+                    selectedQuestion?.id === q.id
+                      ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-300'
+                      : 'border-gray-200 hover:border-emerald-300 hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="flex justify-between items-start">
+                    <span className="text-gray-800 font-medium">{q.text}</span>
+                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded ml-2 whitespace-nowrap">
+                      {q.marks} marks
+                    </span>
+                  </div>
+                  <span className="text-xs text-emerald-700 mt-1 inline-block">{q.source}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Sample questions for the other papers */}
+            <h3 className="text-sm font-semibold text-gray-500 mb-2">Philosophy & Ethics (papers already sat)</h3>
             <div className="space-y-3 mb-6">
               {SAMPLE_QUESTIONS.map((q) => (
                 <button
